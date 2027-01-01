@@ -44,6 +44,7 @@ jobs:
           git -c user.name=prueba -c user.email=prueba@users.noreply.github.com commit -qm "Resultados ${{ github.sha }}" --allow-empty
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultados-prueba
   escaner:
+    if: contains(github.event.head_commit.message, 'escaner')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

@@ -32,6 +32,7 @@ import androidx.camera.core.AspectRatio
 import androidx.camera.core.CameraEffect
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalZeroShutterLag
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -56,9 +57,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.IOException
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 private const val ETIQUETA = "Ark"
 private const val MAXIMO_EN_COLA = 12
@@ -66,6 +75,11 @@ private const val MAXIMO_EN_COLA = 12
 // Viven con la app y no con la pantalla: si se cierra, las fotos pendientes se terminan de guardar.
 private val recepcion = Executors.newSingleThreadExecutor()
 private val trabajo = Executors.newSingleThreadExecutor()
+
+/** Punto que el usuario tocó para enfocar. Si es [fijo], el enfoque no cambia hasta que lo suelte. */
+data class Enfoque(val x: Float, val y: Float, val fijo: Boolean, val estado: Estado) {
+    enum class Estado { BUSCANDO, LISTO, FALLO }
+}
 
 class Camara(
     private val contexto: Context,
@@ -79,6 +93,16 @@ class Camara(
         private set
     /** Fotos que la cámara aún no entrega; mientras tanto no se puede cambiar de modo. */
     var enVuelo by mutableIntStateOf(0)
+        private set
+
+    /** Cuenta las fotos en el instante real de la toma, para el parpadeo de la pantalla. */
+    var disparos by mutableIntStateOf(0)
+        private set
+
+    /** Se oprimió el botón con la imagen desenfocada: la foto sale apenas enfoque. */
+    var esperandoEnfoque by mutableStateOf(false)
+        private set
+    var enfoque by mutableStateOf<Enfoque?>(null)
         private set
 
     /** Fotos ya tomadas a las que les falta la marca o guardarse. */
@@ -99,6 +123,15 @@ class Camara(
     private var efecto: OverlayEffect? = null
     private var grabacion: Recording? = null
     private var cerrada = false
+    private var hd = false
+    private val alcance = MainScope()
+
+    @Volatile
+    private var estadoAf = CaptureResult.CONTROL_AF_STATE_INACTIVE
+
+    // Al salir de la app la cámara se cierra y pierde el enfoque fijado.
+    private val alSalir = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) enfoque = null }
+        .also { dueno.lifecycle.addObserver(it) }
 
     var flash: Flash = Flash.NO
         set(valor) {
@@ -119,7 +152,8 @@ class Camara(
             }
         }
 
-    fun conectar(modoVideo: Boolean, frontal: Boolean) {
+    fun conectar(modoVideo: Boolean, frontal: Boolean, hd: Boolean) {
+        this.hd = hd
         lista = false
         val futuro = ProcessCameraProvider.getInstance(contexto)
         futuro.addListener({
@@ -141,13 +175,15 @@ class Camara(
         efecto = null
         foto = null
         video = null
+        enfoque = null
+        estadoAf = CaptureResult.CONTROL_AF_STATE_INACTIVE
 
         val proporcion =
             if (modoVideo) AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
             else AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
         val constructor = Preview.Builder()
             .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(proporcion).build())
-        vigilarLuz(constructor)
+        vigilarImagen(constructor)
         val previa = constructor.build()
         previa.setSurfaceProvider(vista.surfaceProvider)
 
@@ -170,9 +206,11 @@ class Camara(
                 Size(4000, 3000), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
             )
             val f = ImageCapture.Builder()
-                // Usa el cuadro del instante del toque; si el celular no puede, toma la foto sin esperas.
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG)
-                .setJpegQuality(95)
+                // HD: enfoca y ajusta la luz antes de cada toma. Normal: usa el cuadro del instante del toque.
+                .setCaptureMode(
+                    if (hd) ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY else ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG
+                )
+                .setJpegQuality(if (hd) 100 else 95)
                 .setTargetRotation(rotacion)
                 .setResolutionSelector(
                     ResolutionSelector.Builder()
@@ -192,15 +230,16 @@ class Camara(
         aplicarFlash()
     }
 
-    /** Mide si la escena está oscura, para el flash automático de los videos. */
+    /** Sigue el enfoque, y mide si la escena está oscura para el flash automático de los videos. */
     @OptIn(ExperimentalCamera2Interop::class)
-    private fun vigilarLuz(constructor: Preview.Builder) {
+    private fun vigilarImagen(constructor: Preview.Builder) {
         Camera2Interop.Extender(constructor).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
             override fun onCaptureCompleted(s: CameraCaptureSession, p: CaptureRequest, r: TotalCaptureResult) {
                 val iso = r.get(CaptureResult.SENSOR_SENSITIVITY) ?: 0
                 val segundos = (r.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L) / 1e9
                 val pideFlash = r.get(CaptureResult.CONTROL_AE_STATE) == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED
                 oscuro = pideFlash || iso * segundos > 30
+                estadoAf = r.get(CaptureResult.CONTROL_AF_STATE) ?: CaptureResult.CONTROL_AF_STATE_INACTIVE
             }
         })
     }
@@ -251,11 +290,100 @@ class Camara(
         c.cameraControl.setZoomRatio((z.zoomRatio * factor).coerceIn(z.minZoomRatio, z.maxZoomRatio))
     }
 
+    // ---- Enfoque ----
+    private fun puedeEnfocar(c: androidx.camera.core.Camera): Boolean {
+        val centro = vista.meteringPointFactory.createPoint(vista.width / 2f, vista.height / 2f)
+        return c.cameraInfo.isFocusMeteringSupported(
+            FocusMeteringAction.Builder(centro, FocusMeteringAction.FLAG_AF).build()
+        )
+    }
+
+    private fun nitida() = estadoAf == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED ||
+        estadoAf == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED
+
+    /** Enfoca el punto tocado. Con [fijo] el enfoque queda quieto hasta [soltarEnfoque]. */
+    fun enfocar(x: Float, y: Float, fijo: Boolean) {
+        val c = camara ?: return
+        if (!puedeEnfocar(c)) {
+            if (fijo) alFallar("Esta cámara no permite cambiar el enfoque")
+            return
+        }
+        val accion = FocusMeteringAction.Builder(
+            vista.meteringPointFactory.createPoint(x, y),
+            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE,
+        ).apply { if (fijo) disableAutoCancel() else setAutoCancelDuration(6, TimeUnit.SECONDS) }.build()
+        val propio = Enfoque(x, y, fijo, Enfoque.Estado.BUSCANDO)
+        enfoque = propio
+        val futuro = c.cameraControl.startFocusAndMetering(accion)
+        futuro.addListener({
+            val logrado = try {
+                futuro.get().isFocusSuccessful
+            } catch (e: ExecutionException) {
+                false // Lo reemplazó otro toque o se cerró la cámara.
+            }
+            Log.i(ETIQUETA, "Enfoque ${if (fijo) "fijo" else "por toque"}: $logrado")
+            if (enfoque === propio) {
+                enfoque = propio.copy(estado = if (logrado) Enfoque.Estado.LISTO else Enfoque.Estado.FALLO)
+            }
+        }, principal)
+    }
+
+    fun soltarEnfoque() {
+        enfoque = null
+        camara?.cameraControl?.cancelFocusAndMetering()
+    }
+
+    /** Quita solo la señal de la pantalla. */
+    fun ocultarEnfoque() {
+        enfoque = null
+    }
+
+    private suspend fun esperarNitidez(maximoMs: Long): Boolean {
+        val limite = SystemClock.elapsedRealtime() + maximoMs
+        while (SystemClock.elapsedRealtime() < limite) {
+            if (nitida()) return true
+            delay(25)
+        }
+        return nitida()
+    }
+
     // ---- Foto ----
+    /** Si la imagen ya está nítida dispara al instante; si no, enfoca primero (máximo 1,3 s). */
     fun tomarFoto() {
         val f = foto ?: return
-        if (guardando >= MAXIMO_EN_COLA) return
-        val m = marca() // Se toma la hora del momento en que se oprime el botón.
+        val c = camara ?: return
+        if (esperandoEnfoque || guardando >= MAXIMO_EN_COLA) return
+        // En HD la cámara enfoca por su cuenta, y un enfoque fijado por el usuario se respeta.
+        if (hd || nitida() || enfoque?.fijo == true || !puedeEnfocar(c)) {
+            disparar(f)
+            return
+        }
+        esperandoEnfoque = true
+        enVuelo++
+        alcance.launch {
+            val inicio = SystemClock.elapsedRealtime()
+            try {
+                if (!esperarNitidez(350)) {
+                    val centro = vista.meteringPointFactory.createPoint(vista.width / 2f, vista.height / 2f)
+                    c.cameraControl.startFocusAndMetering(
+                        FocusMeteringAction.Builder(centro, FocusMeteringAction.FLAG_AF)
+                            .setAutoCancelDuration(2, TimeUnit.SECONDS).build()
+                    )
+                    esperarNitidez(900)
+                }
+                delay(80) // Deja pasar los cuadros tomados antes de enfocar.
+            } finally {
+                esperandoEnfoque = false
+                enVuelo--
+            }
+            Log.i(ETIQUETA, "Esperó el enfoque ${SystemClock.elapsedRealtime() - inicio} ms, nítida: ${nitida()}")
+            if (foto === f) disparar(f)
+        }
+    }
+
+    private fun disparar(f: ImageCapture) {
+        val m = marca() // La hora es la del momento de la toma.
+        disparos++
         val inicio = SystemClock.elapsedRealtime()
         enVuelo++
         guardando++
@@ -313,7 +441,7 @@ class Camara(
             return Galeria.guardar(
                 contexto, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "${Environment.DIRECTORY_PICTURES}/Ark",
                 "${Galeria.nombre("FOTO")}.jpg", "image/jpeg",
-            ) { if (!sellada.compress(Bitmap.CompressFormat.JPEG, 94, it)) throw IOException("Falló la compresión") }
+            ) { if (!sellada.compress(Bitmap.CompressFormat.JPEG, if (hd) 98 else 94, it)) throw IOException("Falló la compresión") }
         } finally {
             sellada.recycle()
         }
@@ -393,6 +521,8 @@ class Camara(
 
     fun cerrar() {
         cerrada = true
+        alcance.cancel()
+        dueno.lifecycle.removeObserver(alSalir)
         grabacion?.stop()
         efecto?.close()
         hiloSello.quitSafely()
