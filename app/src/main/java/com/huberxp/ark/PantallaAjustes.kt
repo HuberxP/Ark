@@ -1,18 +1,30 @@
 package com.huberxp.ark
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +41,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -44,6 +65,35 @@ fun PantallaAjustes(estado: Estado, volver: () -> Unit) {
                 Text("Configuración", style = MaterialTheme.typography.titleLarge)
             }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                Titulo("Estilo de la marca")
+                Muestra(a)
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Estilo.entries.forEach { e ->
+                        FilterChip(
+                            selected = a.estilo == e,
+                            onClick = { estado.cambiar { it.copy(estilo = e) } },
+                            label = { Text(e.nombre, fontFamily = FontFamily(Font(e.titulo))) },
+                        )
+                    }
+                }
+                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    COLORES.zip(listOf("ámbar", "lima", "cian", "naranja", "blanco")).forEach { (color, nombre) ->
+                        val elegido = a.color == color
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape)
+                                .border(if (elegido) 3.dp else 0.dp, if (elegido) Color.White else Color.Transparent, CircleShape)
+                                .padding(6.dp).clip(CircleShape).background(Color(color))
+                                .selectable(elegido, role = Role.RadioButton) { estado.cambiar { it.copy(color = color) } }
+                                .semantics { contentDescription = "Color $nombre" },
+                        )
+                    }
+                }
+                Text("Tamaño del texto")
+                Slider(a.escala, { v -> estado.cambiar { it.copy(escala = v) } }, valueRange = 0.7f..1.6f)
+
                 Titulo("Abajo a la izquierda")
                 Opcion("Fecha", a.fecha) { v -> estado.cambiar { it.copy(fecha = v) } }
                 Opcion("Hora", a.hora) { v -> estado.cambiar { it.copy(hora = v) } }
@@ -89,8 +139,13 @@ fun PantallaAjustes(estado: Estado, volver: () -> Unit) {
                     ) { Text("Agregar") }
                 }
 
-                Titulo("Tamaño del texto")
-                Slider(a.escala, { v -> estado.cambiar { it.copy(escala = v) } }, valueRange = 0.7f..1.6f)
+                Opcion("Sugerir los que ya usé", a.sugerencias) { v -> estado.cambiar { it.copy(sugerencias = v) } }
+
+                Titulo("Escáner")
+                Opcion("Aclarar el papel y enfocar la letra", a.limpiarEscaneo) { v ->
+                    estado.cambiar { it.copy(limpiarEscaneo = v) }
+                }
+                Opcion("Guardar también en PDF", a.pdf) { v -> estado.cambiar { it.copy(pdf = v) } }
 
                 Text(
                     "Ark\nCréditos: HuberxP",
@@ -101,6 +156,21 @@ fun PantallaAjustes(estado: Estado, volver: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** Marca de ejemplo con la configuración actual. */
+@Composable
+private fun Muestra(a: Ajustes) {
+    val marca = Sello.marca(a, null).copy(
+        detalles = listOfNotNull("Cra. 52D #72-32, Itagüí", a.nombrePersona.trim().ifEmpty { null }),
+        lugares = listOf((a.campos.firstOrNull()?.nombre ?: "Lugar") to "A-12"),
+    )
+    Canvas(
+        Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(12.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF9A8F80), Color(0xFF6D675F))))
+    ) {
+        drawIntoCanvas { Sello.dibujar(it.nativeCanvas, size.width, size.height, marca, lado = size.width) }
     }
 }
 
