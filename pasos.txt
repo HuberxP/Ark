@@ -1,0 +1,20 @@
+toque '+ Lugar' en 138 371
+toque 'Fijar' en 821 1001
+toque 'Configuración' en 1006 221
+toque 'Marca de agua debajo de la hoja' en 471 1793
+toque 'Volver' en 63 191
+toque 'Escáner' en 696 2032
+paso 01 (com.android.systemui): ['Viewing full screen', 'To exit, swipe down from the top of your screen', 'Got it']
+   -> 926 627 Got it
+paso 02 (com.google.android.gms): ['Back', 'Adjust corners', 'Rotate', 'Retake', 'Apply']
+   -> 901 2211 Apply
+paso 03 (com.google.android.gms): ['Cancel', 'Preview', 'Done', '1/1', 'Page 1 of 1. Selected.', 'Add page. Button.', 'Crop & Rotate', 'Filter', 'Retake', 'Delete']
+   -> 932 212 Done
+ls: /sdcard/Movies/Ark: No such file or directory
+/sdcard/Documents/Ark:
+total 40
+-rwxrwx--- 1 u0_a205 media_rw 33010 2027-01-01 12:15 ESCANEO_20270101_121543_334.pdf
+
+/sdcard/Pictures/Ark:
+total 36
+-rwxrwx--- 1 u0_a205 media_rw 32313 2027-01-01 12:15 ESCANEO_20270101_121543_334.jpg
