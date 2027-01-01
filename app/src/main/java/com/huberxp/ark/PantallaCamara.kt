@@ -1,15 +1,23 @@
 package com.huberxp.ark
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import android.util.Size
+import android.view.HapticFeedbackConstants
 import android.view.OrientationEventListener
 import android.view.Surface
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -37,9 +46,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,19 +66,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.camera.view.PreviewView
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -79,7 +100,11 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
     var ultima by remember { mutableStateOf<Uri?>(null) }
     var editando by rememberSaveable { mutableStateOf<String?>(null) }
     var grados by remember { mutableIntStateOf(0) }
-    var textos by remember { mutableStateOf(estado.textos()) }
+    var giro by remember { mutableFloatStateOf(0f) }
+    val giroSuave by animateFloatAsState(giro, label = "giro")
+    var destello by remember { mutableIntStateOf(0) }
+    val velo = remember { Animatable(0f) }
+    var marca by remember { mutableStateOf(estado.marca()) }
 
     val avisar: (String) -> Unit = { Toast.makeText(actividad, it, Toast.LENGTH_LONG).show() }
     val vista = remember {
@@ -89,7 +114,7 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
         }
     }
     val camara = remember {
-        Camara(actividad.applicationContext, actividad, vista, estado::textos, { ultima = it }, avisar)
+        Camara(actividad.applicationContext, actividad, vista, estado::marca, { ultima = it }, avisar)
     }
 
     DisposableEffect(Unit) {
@@ -99,6 +124,7 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
                 val nuevo = ((o + 45) / 90 * 90) % 360
                 if (nuevo == grados) return
                 grados = nuevo
+                giro += (-nuevo - giro).mod(360f).let { if (it > 180f) it - 360f else it } // Por el lado más corto.
                 camara.rotacion = when (nuevo) {
                     90 -> Surface.ROTATION_270
                     180 -> Surface.ROTATION_180
@@ -114,22 +140,52 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
         }
     }
     LaunchedEffect(modoVideo, frontal) { camara.conectar(modoVideo, frontal) }
+    LaunchedEffect(estado.ajustes.flash) { camara.flash = estado.ajustes.flash }
+    LaunchedEffect(destello) {
+        if (destello > 0) {
+            velo.snapTo(0.85f)
+            velo.animateTo(0f, tween(180))
+        }
+    }
+
+    val recibirEscaneo = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val paginas = GmsDocumentScanningResult.fromActivityResultIntent(r.data)?.pages.orEmpty().map { it.imageUri }
+        if (r.resultCode == Activity.RESULT_OK && paginas.isNotEmpty()) {
+            estado.guardarEscaneo(paginas) { uri, mensaje ->
+                if (uri != null) ultima = uri
+                avisar(mensaje)
+            }
+        }
+    }
+    val abrirEscaner = {
+        val opciones = GmsDocumentScannerOptions.Builder()
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL) // Con limpieza de manchas y sombras.
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+            .setGalleryImportAllowed(true)
+            .setPageLimit(20)
+            .build()
+        GmsDocumentScanning.getClient(opciones).getStartScanIntent(actividad)
+            .addOnSuccessListener { recibirEscaneo.launch(IntentSenderRequest.Builder(it).build()) }
+            .addOnFailureListener {
+                Log.e("Ark", "El escáner no abrió", it)
+                avisar("El escáner no abrió. Revisa que tengas internet y actualiza los Servicios de Google Play.")
+            }
+        Unit
+    }
     LaunchedEffect(estado.ajustes, estado.lugar) {
         while (true) {
-            textos = estado.textos()
+            marca = estado.marca()
             delay(250)
         }
     }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = camara::alternarLuz, enabled = camara.tieneLuz) {
-                Text(if (camara.luz) "Luz: sí" else "Luz: no")
-            }
+            SelectorFlash(estado.ajustes.flash, camara.tieneLuz, giroSuave) { f -> estado.cambiar { it.copy(flash = f) } }
             if (camara.grabando) {
                 Text(
                     "● %02d:%02d".format(camara.segundos / 60, camara.segundos % 60),
@@ -137,7 +193,7 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
                 )
             }
             IconButton(onClick = abrirAjustes, enabled = !camara.grabando) {
-                Icon(Icons.Filled.Settings, "Configuración", tint = Color.White)
+                Icon(Icons.Filled.Settings, "Configuración", Modifier.rotate(giroSuave), tint = Color.White)
             }
         }
 
@@ -173,16 +229,17 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
                 Canvas(Modifier.fillMaxSize()) {
                     drawIntoCanvas {
                         Sello.dibujarGirado(
-                            it.nativeCanvas, size.width, size.height, (360 - grados) % 360, false, textos
+                            it.nativeCanvas, size.width, size.height, (360 - grados) % 360, false, marca
                         )
                     }
+                    drawRect(Color.Black, alpha = velo.value) // Parpadeo que confirma la foto.
                 }
             }
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             listOf(false to "Foto", true to "Video").forEach { (esVideo, nombre) ->
-                TextButton(onClick = { modoVideo = esVideo }, enabled = !camara.grabando && !camara.ocupada) {
+                TextButton(onClick = { modoVideo = esVideo }, enabled = !camara.grabando && camara.enVuelo == 0) {
                     Text(
                         nombre,
                         color = if (modoVideo == esVideo) Color(0xFFFFC21A) else Color(0xFFB8C0C8),
@@ -190,6 +247,10 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
                     )
                 }
             }
+            TextButton(
+                onClick = abrirEscaner,
+                enabled = !camara.grabando && camara.enVuelo == 0 && !estado.procesandoEscaneo,
+            ) { Text("Escáner", color = Color(0xFFB8C0C8)) }
         }
 
         Row(
@@ -197,14 +258,26 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Miniatura(actividad, ultima, avisar)
+            Miniatura(actividad, ultima, camara.guardando > 0 || estado.procesandoEscaneo, giroSuave, avisar)
             Disparador(modoVideo, camara) {
-                if (modoVideo) camara.alternarVideo() else camara.tomarFoto()
+                vista.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                if (modoVideo) {
+                    camara.alternarVideo()
+                } else {
+                    destello++
+                    camara.tomarFoto()
+                }
             }
-            TextButton(
+            IconButton(
                 onClick = { frontal = !frontal },
-                enabled = !camara.grabando && !camara.ocupada,
-            ) { Text("Girar") }
+                Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF1E2731)),
+                enabled = !camara.grabando && camara.enVuelo == 0,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_cambiar), "Cambiar entre cámara trasera y frontal",
+                    Modifier.size(28.dp).rotate(giroSuave), tint = Color.White,
+                )
+            }
         }
     }
 
@@ -215,7 +288,7 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
 
 @Composable
 private fun Disparador(modoVideo: Boolean, camara: Camara, alTocar: () -> Unit) {
-    val activo = camara.lista && !camara.ocupada
+    val activo = camara.lista
     val nombre = when {
         !modoVideo -> "Tomar foto"
         camara.grabando -> "Detener video"
@@ -239,7 +312,7 @@ private fun Disparador(modoVideo: Boolean, camara: Camara, alTocar: () -> Unit) 
 }
 
 @Composable
-private fun Miniatura(actividad: ComponentActivity, uri: Uri?, avisar: (String) -> Unit) {
+private fun Miniatura(actividad: ComponentActivity, uri: Uri?, trabajando: Boolean, giro: Float, avisar: (String) -> Unit) {
     var imagen by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(uri) {
         imagen = if (uri == null) null else withContext(Dispatchers.IO) {
@@ -264,7 +337,39 @@ private fun Miniatura(actividad: ComponentActivity, uri: Uri?, avisar: (String) 
             }
     ) {
         imagen?.let {
-            Image(it.asImageBitmap(), "Ver la última captura", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Image(it.asImageBitmap(), "Ver la última captura", Modifier.fillMaxSize().rotate(giro), contentScale = ContentScale.Crop)
+        }
+        if (trabajando) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 3.dp)
+    }
+}
+
+/** Selector grande de flash: apagado, automático o a toda luz. */
+@Composable
+private fun SelectorFlash(actual: Flash, disponible: Boolean, giro: Float, elegir: (Flash) -> Unit) {
+    val opciones = listOf(
+        Triple(Flash.NO, R.drawable.ic_flash_no, "No"),
+        Triple(Flash.AUTO, R.drawable.ic_flash_auto, "Auto"),
+        Triple(Flash.MAXIMO, R.drawable.ic_flash_max, "Máx"),
+    )
+    Row(
+        Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xFF1E2731)).padding(4.dp)
+            .alpha(if (disponible) 1f else 0.4f),
+    ) {
+        opciones.forEach { (valor, icono, nombre) ->
+            val elegido = valor == actual
+            val tono = if (elegido) Color(0xFF16202B) else Color.White
+            Column(
+                Modifier.size(64.dp, 50.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (elegido) Color(0xFFFFC21A) else Color.Transparent)
+                    .selectable(elegido, enabled = disponible, role = Role.RadioButton) { elegir(valor) }
+                    .semantics { contentDescription = "Flash $nombre" }
+                    .rotate(giro),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(painterResource(icono), null, Modifier.size(22.dp), tint = tono)
+                Text(nombre, color = tono, style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }
@@ -272,17 +377,20 @@ private fun Miniatura(actividad: ComponentActivity, uri: Uri?, avisar: (String) 
 @Composable
 private fun DialogoCampo(campo: Campo, estado: Estado, cerrar: () -> Unit) {
     var texto by rememberSaveable(campo.id) { mutableStateOf(campo.valor) }
+    val guardados = if (estado.ajustes.sugerencias) campo.opciones else emptyList()
+    val foco = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (guardados.isEmpty()) foco.requestFocus() }
     AlertDialog(
         onDismissRequest = cerrar,
         title = { Text(campo.nombre) },
         text = {
             Column {
                 OutlinedTextField(
-                    texto, { texto = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Escribe o elige abajo") }, singleLine = true,
+                    texto, { texto = it }, Modifier.fillMaxWidth().focusRequester(foco),
+                    label = { Text(if (guardados.isEmpty()) "Escríbelo aquí" else "Escribe o elige abajo") }, singleLine = true,
                 )
                 Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-                    campo.opciones.forEach { o ->
+                    guardados.forEach { o ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 o,

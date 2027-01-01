@@ -6,7 +6,9 @@ import android.app.Application
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
+import android.net.Uri
 import android.os.Looper
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,7 +38,7 @@ class Estado(private val app: Application) : AndroidViewModel(app) {
     var lugar by mutableStateOf<Lugar?>(null)
         private set
 
-    fun textos() = Sello.textos(ajustes, lugar)
+    fun marca() = Sello.marca(ajustes, lugar)
 
     fun cambiar(f: (Ajustes) -> Ajustes) {
         ajustes = f(ajustes)
@@ -47,10 +49,10 @@ class Estado(private val app: Application) : AndroidViewModel(app) {
         a.copy(campos = a.campos.map { if (it.id == id) f(it) else it })
     }
 
-    /** Fija el valor y lo recuerda como opción para la próxima vez. */
+    /** Fija el valor y, si las sugerencias están activas, lo recuerda para la próxima vez. */
     fun fijar(id: String, valor: String) = cambiarCampo(id) { c ->
         val v = valor.trim()
-        c.copy(valor = v, opciones = if (v.isEmpty() || v in c.opciones) c.opciones else c.opciones + v)
+        c.copy(valor = v, opciones = if (!ajustes.sugerencias || v.isEmpty() || v in c.opciones) c.opciones else c.opciones + v)
     }
 
     // ---- Ubicación ----
@@ -106,6 +108,28 @@ class Estado(private val app: Application) : AndroidViewModel(app) {
         null // Sin internet: quedan las coordenadas.
     } catch (e: IllegalArgumentException) {
         null
+    }
+
+    // ---- Escáner ----
+    var procesandoEscaneo by mutableStateOf(false)
+        private set
+
+    fun guardarEscaneo(paginas: List<Uri>, alTerminar: (Uri?, String) -> Unit) {
+        val a = ajustes
+        procesandoEscaneo = true
+        viewModelScope.launch {
+            val resultado = withContext(Dispatchers.Default) {
+                runCatching { Escaneo.guardar(app, paginas, limpiar = a.limpiarEscaneo, pdf = a.pdf) }
+            }
+            procesandoEscaneo = false
+            resultado.onSuccess {
+                val hojas = if (paginas.size == 1) "Escaneo guardado" else "${paginas.size} páginas guardadas"
+                alTerminar(it, if (a.pdf) "$hojas, con PDF en Documentos/Ark" else hojas)
+            }.onFailure {
+                Log.e("Ark", "Escaneo no guardado", it)
+                alTerminar(null, "No se pudo guardar el escaneo")
+            }
+        }
     }
 
     override fun onCleared() = detenerUbicacion()
