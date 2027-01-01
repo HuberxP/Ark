@@ -1,0 +1,51 @@
+01-01 12:20:50.232  2792  3387 D Ark     : Estado del enfoque: 0 -> 1
+01-01 12:20:50.237  2792  3387 D Ark     : Estado del enfoque: 1 -> 2
+01-01 12:20:54.962  2792  3347 D Ark     : Estado del enfoque: 2 -> 5
+01-01 12:20:55.009  2792  2792 I Ark     : Enfoque por toque: false
+01-01 12:20:58.760  2792  2792 I Ark     : Esperó el enfoque 1404 ms, nítida: false
+01-01 12:20:59.352  2792  4652 I Ark     : Foto capturada en 590 ms
+01-01 12:21:01.119  2792  4654 I Ark     : Foto guardada en 2358 ms
+01-01 12:21:01.201  2792  3387 D Ark     : Estado del enfoque: 5 -> 0
+01-01 12:21:01.201  2792  3387 D Ark     : Estado del enfoque: 0 -> 1
+01-01 12:21:01.267  2792  3347 D Ark     : Estado del enfoque: 1 -> 2
+01-01 12:21:04.677  2792  3347 D Ark     : Estado del enfoque: 2 -> 4
+01-01 12:21:04.683  2792  2792 I Ark     : Enfoque por toque: true
+01-01 12:21:07.447  2792  4652 I Ark     : Foto capturada en 565 ms
+01-01 12:21:09.010  2792  4654 I Ark     : Foto guardada en 2128 ms
+01-01 12:21:10.724  2792  3347 D Ark     : Estado del enfoque: 4 -> 0
+01-01 12:21:10.795  2792  3387 D Ark     : Estado del enfoque: 0 -> 1
+01-01 12:21:11.294  2792  3387 D Ark     : Estado del enfoque: 1 -> 2
+01-01 12:21:14.601  2792  3387 D Ark     : Estado del enfoque: 2 -> 4
+01-01 12:21:14.661  2792  2792 I Ark     : Enfoque por toque: true
+01-01 12:21:16.877  2792  4652 I Ark     : Foto capturada en 422 ms
+01-01 12:21:17.654  2792  4654 I Ark     : Foto guardada en 1198 ms
+01-01 12:21:20.625  2792  3387 D Ark     : Estado del enfoque: 4 -> 0
+01-01 12:21:20.634  2792  3347 D Ark     : Estado del enfoque: 0 -> 1
+01-01 12:21:20.721  2792  3387 D Ark     : Estado del enfoque: 1 -> 2
+01-01 12:21:23.896  2792  3347 D Ark     : Estado del enfoque: 2 -> 4
+01-01 12:21:23.936  2792  2792 I Ark     : Enfoque por toque: true
+01-01 12:21:26.505  2792  4652 I Ark     : Foto capturada en 538 ms
+01-01 12:21:26.954  2792  4654 I Ark     : Foto guardada en 987 ms
+01-01 12:21:30.038  2792  3347 D Ark     : Estado del enfoque: 4 -> 0
+01-01 12:21:30.065  2792  3347 D Ark     : Estado del enfoque: 0 -> 1
+01-01 12:21:30.331  2792  3347 D Ark     : Estado del enfoque: 1 -> 2
+01-01 12:21:33.576  2792  3347 D Ark     : Estado del enfoque: 2 -> 5
+01-01 12:21:33.614  2792  2792 I Ark     : Enfoque por toque: false
+01-01 12:21:36.774  2792  2792 I Ark     : Esperó el enfoque 1343 ms, nítida: false
+01-01 12:21:37.293  2792  4652 I Ark     : Foto capturada en 518 ms
+01-01 12:21:37.961  2792  4654 I Ark     : Foto guardada en 1187 ms
+01-01 12:21:39.595  2792  3347 D Ark     : Estado del enfoque: 5 -> 0
+01-01 12:21:39.612  2792  3347 D Ark     : Estado del enfoque: 0 -> 1
+01-01 12:21:39.910  2792  3347 D Ark     : Estado del enfoque: 1 -> 2
+01-01 12:21:42.913  2792  3387 D Ark     : Estado del enfoque: 2 -> 4
+01-01 12:21:42.938  2792  2792 I Ark     : Enfoque por toque: true
+01-01 12:21:45.509  2792  4652 I Ark     : Foto capturada en 508 ms
+01-01 12:21:46.356  2792  4654 I Ark     : Foto guardada en 1354 ms
+01-01 12:21:48.940  2792  3387 D Ark     : Estado del enfoque: 4 -> 0
+01-01 12:21:48.941  2792  3387 D Ark     : Estado del enfoque: 0 -> 1
+01-01 12:21:49.155  2792  3347 D Ark     : Estado del enfoque: 1 -> 2
+01-01 12:21:53.223  2792  3347 D Ark     : Estado del enfoque: 2 -> 5
+01-01 12:21:53.294  2792  2792 I Ark     : Enfoque fijo: false
+01-01 12:22:03.190  2792  3387 D Ark     : Estado del enfoque: 5 -> 0
+01-01 12:22:03.192  2792  3387 D Ark     : Estado del enfoque: 0 -> 1
+01-01 12:22:03.344  2792  3347 D Ark     : Estado del enfoque: 1 -> 2

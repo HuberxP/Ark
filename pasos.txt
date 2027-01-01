@@ -1,0 +1,12 @@
+toque 'Cambiar entre cámara trasera y frontal' en 944 2196
+toque 'Enfoque fijo' en 177 371
+/sdcard/Pictures/Ark:
+total 696
+-rwxrwx--- 1 u0_a174 media_rw 114238 2027-01-01 12:21 FOTO_20270101_122100_071.jpg
+-rwxrwx--- 1 u0_a174 media_rw 111886 2027-01-01 12:21 FOTO_20270101_122108_351.jpg
+-rwxrwx--- 1 u0_a174 media_rw 114118 2027-01-01 12:21 FOTO_20270101_122116_998.jpg
+-rwxrwx--- 1 u0_a174 media_rw 113239 2027-01-01 12:21 FOTO_20270101_122126_679.jpg
+-rwxrwx--- 1 u0_a174 media_rw 113094 2027-01-01 12:21 FOTO_20270101_122137_556.jpg
+-rwxrwx--- 1 u0_a174 media_rw 113438 2027-01-01 12:21 FOTO_2ls: /sdcard/Movies/Ark: No such file or directory
+ls: /sdcard/Documents/Ark: No such file or directory
+0270101_122145_883.jpg
