@@ -126,6 +126,9 @@ class Camara(
     private var hd = false
     private val alcance = MainScope()
 
+    /** Hasta cuándo manda el punto que tocó el usuario, en vez del centro. */
+    private var toqueHasta = 0L
+
     @Volatile
     private var estadoAf = CaptureResult.CONTROL_AF_STATE_INACTIVE
 
@@ -176,6 +179,7 @@ class Camara(
         foto = null
         video = null
         enfoque = null
+        toqueHasta = 0L
         estadoAf = CaptureResult.CONTROL_AF_STATE_INACTIVE
 
         val proporcion =
@@ -239,7 +243,9 @@ class Camara(
                 val segundos = (r.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L) / 1e9
                 val pideFlash = r.get(CaptureResult.CONTROL_AE_STATE) == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED
                 oscuro = pideFlash || iso * segundos > 30
-                estadoAf = r.get(CaptureResult.CONTROL_AF_STATE) ?: CaptureResult.CONTROL_AF_STATE_INACTIVE
+                val af = r.get(CaptureResult.CONTROL_AF_STATE) ?: CaptureResult.CONTROL_AF_STATE_INACTIVE
+                if (af != estadoAf) Log.d(ETIQUETA, "Estado del enfoque: $estadoAf -> $af")
+                estadoAf = af
             }
         })
     }
@@ -314,6 +320,7 @@ class Camara(
         ).apply { if (fijo) disableAutoCancel() else setAutoCancelDuration(6, TimeUnit.SECONDS) }.build()
         val propio = Enfoque(x, y, fijo, Enfoque.Estado.BUSCANDO)
         enfoque = propio
+        toqueHasta = SystemClock.elapsedRealtime() + 6_000L
         val futuro = c.cameraControl.startFocusAndMetering(accion)
         futuro.addListener({
             val logrado = try {
@@ -364,11 +371,13 @@ class Camara(
             val inicio = SystemClock.elapsedRealtime()
             try {
                 if (!esperarNitidez(350)) {
-                    val centro = vista.meteringPointFactory.createPoint(vista.width / 2f, vista.height / 2f)
-                    c.cameraControl.startFocusAndMetering(
-                        FocusMeteringAction.Builder(centro, FocusMeteringAction.FLAG_AF)
-                            .setAutoCancelDuration(2, TimeUnit.SECONDS).build()
-                    )
+                    if (inicio > toqueHasta) {
+                        val centro = vista.meteringPointFactory.createPoint(vista.width / 2f, vista.height / 2f)
+                        c.cameraControl.startFocusAndMetering(
+                            FocusMeteringAction.Builder(centro, FocusMeteringAction.FLAG_AF)
+                                .setAutoCancelDuration(2, TimeUnit.SECONDS).build()
+                        )
+                    }
                     esperarNitidez(900)
                 }
                 delay(80) // Deja pasar los cuadros tomados antes de enfocar.

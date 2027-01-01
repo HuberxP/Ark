@@ -23,6 +23,9 @@ PY
 instalar; adb push .github/pruebas/documento.jpg /sdcard/Pictures/documento.jpg
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/documento.jpg >/dev/null
 adb shell am start -W -n $P/.MainActivity; sleep 12
+tocar "+ Lugar"; sleep 2; adb shell input text "A-12"; tocar "Fijar"; sleep 2
+tocar "Configuración"; sleep 3; for _ in 1 2 3; do adb shell input swipe 540 1900 540 300 300; sleep 1; done; sleep 1
+tocar "Marca de agua debajo de la hoja"; sleep 1; cap 0_opcion; tocar "Volver"; sleep 3
 tocar "Escáner"; sleep 75
 for n in 01 02 03 04 05 06 07 08 09 10 11 12; do
   paso $n

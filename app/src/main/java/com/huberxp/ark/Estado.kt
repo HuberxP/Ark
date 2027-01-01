@@ -116,10 +116,11 @@ class Estado(private val app: Application) : AndroidViewModel(app) {
 
     fun guardarEscaneo(paginas: List<Uri>, alTerminar: (Uri?, String) -> Unit) {
         val a = ajustes
+        val m = if (a.marcaEscaneo) marca() else null
         procesandoEscaneo = true
         viewModelScope.launch {
             val resultado = withContext(Dispatchers.Default) {
-                runCatching { Escaneo.guardar(app, paginas, limpiar = a.limpiarEscaneo, pdf = a.pdf) }
+                runCatching { Escaneo.guardar(app, paginas, limpiar = a.limpiarEscaneo, pdf = a.pdf, marca = m) }
             }
             procesandoEscaneo = false
             resultado.onSuccess {

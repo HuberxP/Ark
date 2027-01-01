@@ -24,26 +24,21 @@ PY
     adb shell input swipe 900 $2 350 $2 400; sleep 1
   done; echo "NO ENCONTRADO EN FILA: $1" >> salida/pasos.txt
 }
-instalar
+instalar; adb logcat -G 16M
 adb shell am start -W -n $P/.MainActivity; sleep 12
 tocar "Cambiar entre cámara trasera y frontal"; sleep 6
 adb shell input tap 540 2195; sleep 5
-adb shell input tap 300 800; sleep 0.2; cap 1_toque; sleep 3
-adb shell "input tap 700 1000; input tap 540 2195"; sleep 0.3; cap 2_toque_y_foto; sleep 5
-adb shell input swipe 700 1100 700 1100 1200; sleep 1; cap 3_fijo; adb shell input tap 540 2195; sleep 5; cap 3b_fijo_despues
-tocar "Enfoque fijo"; sleep 2; cap 4_suelto
-adb shell input swipe 700 1100 700 1100 1200; sleep 1; adb shell input keyevent HOME; sleep 2; abrir; sleep 3; cap 5_regreso
-tocar "Video"; sleep 5; adb shell input swipe 700 1100 700 1100 1200; sleep 1; tocar "Grabar video"; sleep 4; cap 6_video; tocar "Detener video"; sleep 5; tocar "Foto"; sleep 4
-tocar "Cambiar entre cámara trasera y frontal"; sleep 5
+adb shell input tap 300 800; sleep 7
+adb shell "input tap 700 1000; input tap 540 2195"; sleep 7
+adb shell input swipe 700 1100 700 1100 1200; sleep 7; cap 3_fijo; adb shell input tap 540 2195; sleep 5
+adb logcat -d | grep -E " Ark +:" > salida/enfoque.txt
+tocar "Enfoque fijo"; sleep 1; tocar "Cambiar entre cámara trasera y frontal"; sleep 5
 tocar "+ Lugar"; sleep 2; adb shell input text "Bodega%s3"; tocar "Fijar"; sleep 2
 adb shell input tap 540 2195; sleep 4
-tocar "Configuración"; sleep 3; YL=$(alto Letrero); YF=$(alto Clásico); echo "filas $YL $YF" >> salida/pasos.txt
-for f in Clásico Seguridad "A color" Negro Blanco Difuminado Borde "Sin fondo"; do fila "$f" $YF; cap "f_$f"; done
-adb shell input swipe 300 $YF 1000 $YF 200; sleep 1; adb shell input swipe 300 $YF 1000 $YF 200; sleep 1; adb shell input swipe 300 $YF 1000 $YF 200; sleep 1
-fila Seguridad $YF
-for e in Estampa Marcador Futuro Retro Titular Cómic Digital Pixel Carrera Máquina Elegante Universidad; do fila "$e" $YL; cap "l_$e"; done
-fila Cómic $YL
-tocar "Color cian"; tocar "Volver"; sleep 3; adb shell input tap 540 2195; sleep 4; cap 7_camara
+tocar "Configuración"; sleep 3; YL=$(alto Letrero); YF=$(alto Clásico)
+fila Seguridad $YF; fila Cómic $YL; tocar "Color cian"; tocar "Volver"; sleep 3; adb shell input tap 540 2195; sleep 4; cap 7_camara
 adb emu rotate; sleep 3; adb shell input tap 540 2195; sleep 4; cap 8_acostado; adb emu rotate; adb emu rotate; adb emu rotate; sleep 2
-tocar "Configuración"; sleep 2; tocar "Centrar los textos"; sleep 1; cap 9_izquierda; tocar "Volver"; sleep 2; adb shell input tap 540 2195; sleep 4
+tocar "Configuración"; sleep 2; fila Difuminado $YF; cap 9a_difuminado; tocar "Centrar los textos"; sleep 1; cap 9_izquierda; tocar "Volver"; sleep 2; adb shell input tap 540 2195; sleep 4
+adb shell dumpsys meminfo $P | grep -E "TOTAL|Views|Activities|Graphics|Native Heap" | head >> salida/pasos.txt
+adb logcat -d -b crash | tail -60 > salida/caidas.txt; adb logcat -d | grep -iE "watchdog|lowmemorykiller|system_server.*(died|crash)" | tail -40 >> salida/caidas.txt
 traer; exit 0
