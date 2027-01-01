@@ -5,7 +5,7 @@ paso() {
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull -q /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
   R=$(python3 - "$1" <<'PY'
 import re,sys,xml.etree.ElementTree as E
-PAT=[r'^got it$',r'while using the app',r'^(done|save|finish)$',r'^next$',r'^add( \(?1\)?)?$',r'^select$',r'^(photo|image) taken',r'documento\.jpg',r'^photo',r'gallery|import']
+PAT=[r'^got it$',r'while using the app',r'^(done|save|finish)$',r'^(next|apply)$',r'^add( \(?1\)?)?$',r'^select$',r'^(photo|image) taken',r'documento\.jpg',r'^photo',r'gallery|import']
 try: nodos=list(E.parse('/tmp/u.xml').getroot().iter('node'))
 except Exception as e: print('sin lectura',e,file=sys.stderr); sys.exit()
 v=[(n.get('text') or n.get('content-desc'),n) for n in nodos if n.get('text') or n.get('content-desc')]
