@@ -3,8 +3,12 @@ package com.huberxp.ark
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.text.Layout
@@ -17,13 +21,35 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-/** Cada estilo usa una letra vistosa para la hora y el lugar, y otra fácil de leer para el detalle. */
-enum class Estilo(val nombre: String, val titulo: Int, val texto: Int) {
+/**
+ * Cada estilo usa una letra vistosa para la hora y el lugar, y otra fácil de leer para el detalle.
+ * [ajuste] empareja el tamaño de las letras que son más anchas o más angostas que las demás.
+ */
+enum class Estilo(val nombre: String, val titulo: Int, val texto: Int, val ajuste: Float = 1f) {
     LETRERO("Letrero", R.font.bungee, R.font.barlow_condensed),
     ESTAMPA("Estampa", R.font.black_ops_one, R.font.barlow_condensed),
     MARCADOR("Marcador", R.font.permanent_marker, R.font.barlow_condensed),
     FUTURO("Futuro", R.font.audiowide, R.font.chakra_petch_semibold),
     RETRO("Retro", R.font.righteous, R.font.outfit_semibold),
+    TITULAR("Titular", R.font.anton, R.font.barlow_condensed, 1.1f),
+    COMIC("Cómic", R.font.bangers, R.font.barlow_condensed, 1.2f),
+    DIGITAL("Digital", R.font.orbitron, R.font.chakra_petch_semibold),
+    PIXEL("Pixel", R.font.press_start, R.font.chakra_petch_semibold, 0.78f),
+    CARRERA("Carrera", R.font.racing_sans, R.font.barlow_condensed, 1.1f),
+    MAQUINA("Máquina", R.font.special_elite, R.font.special_elite, 1.1f),
+    ELEGANTE("Elegante", R.font.lobster, R.font.outfit_semibold, 1.15f),
+    UNIVERSIDAD("Universidad", R.font.graduate, R.font.barlow_condensed),
+}
+
+enum class Fondo(val nombre: String) {
+    CLASICO("Clásico"),
+    SEGURIDAD("Seguridad"),
+    COLOR("A color"),
+    NEGRO("Negro"),
+    BLANCO("Blanco"),
+    DIFUMINADO("Difuminado"),
+    BORDE("Borde"),
+    NINGUNO("Sin fondo"),
 }
 
 /** Contenido de la marca de agua: la hora y el detalle van abajo; los lugares, arriba. */
@@ -35,6 +61,8 @@ data class Marca(
     val lugares: List<Pair<String, String>>,
     val escala: Float,
     val estilo: Estilo,
+    val fondo: Fondo,
+    val centrado: Boolean,
     val color: Int,
 )
 
@@ -86,6 +114,8 @@ object Sello {
             lugares = a.campos.filter { it.valor.isNotBlank() }.map { it.nombre to it.valor },
             escala = a.escala,
             estilo = a.estilo,
+            fondo = a.fondo,
+            centrado = a.centrado,
             color = a.color,
         )
     }
@@ -115,115 +145,235 @@ object Sello {
         m.lugares.forEach { (nombre, valor) -> y += etiqueta(c, w, y, margen, unidad, nombre, valor, m) + unidad * 0.35f }
     }
 
+    // ---- Textos ----
+
+    /** Texto medido por su tinta real, sin los espacios propios de cada letra: así queda bien centrado. */
+    private class Pieza(val ancho: Float, val alto: Float, val pintar: (Canvas, Float, Float) -> Unit)
+
+    private class Tono(val texto: Int, val realce: Int, val contorno: Boolean = false)
+
     private fun pincel(letra: Int, tamano: Float, tono: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = letras[letra] ?: Typeface.DEFAULT_BOLD
         textSize = tamano
         color = tono
     }
 
-    private fun alto(p: Paint): Float = Rect().also { p.getTextBounds("0", 0, 1, it) }.height().toFloat()
+    private fun medir(p: Paint, texto: String) = Rect().also { p.getTextBounds(texto, 0, texto.length, it) }
+
+    /** Sin fondo, cada letra lleva un borde oscuro para leerse sobre cualquier imagen. */
+    private fun trazar(p: Paint, contorno: Boolean, dibujo: () -> Unit) {
+        if (contorno) {
+            val original = p.color
+            p.style = Paint.Style.STROKE
+            p.strokeJoin = Paint.Join.ROUND
+            p.strokeWidth = p.textSize * 0.16f
+            p.color = Color.argb(235, 8, 10, 12)
+            dibujo()
+            p.style = Paint.Style.FILL
+            p.color = original
+        }
+        dibujo()
+    }
+
+    private fun renglon(texto: String, p: TextPaint, contorno: Boolean): Pieza {
+        val caja = medir(p, texto)
+        return Pieza(caja.width().toFloat(), caja.height().toFloat()) { c, x, y ->
+            trazar(p, contorno) { c.drawText(texto, x - caja.left, y - caja.top, p) }
+        }
+    }
 
     /** Cada cifra ocupa el mismo ancho para que el reloj no se mueva al avanzar. */
-    private fun hora(c: Canvas?, texto: String, x: Float, y: Float, p: Paint): Float {
+    private fun reloj(hora: String, periodo: String?, p: TextPaint, pPeriodo: TextPaint, contorno: Boolean): Pieza {
         val celda = ('0'..'9').maxOf { p.measureText(it.toString()) }
-        var dx = 0f
-        texto.forEach { ch ->
-            val s = ch.toString()
-            val propio = p.measureText(s)
-            val paso = if (ch.isDigit()) celda else propio
-            c?.drawText(s, x + dx + (paso - propio) / 2, y, p)
-            dx += paso
+        val pasos = hora.map { if (it.isDigit()) celda else p.measureText(it.toString()) }
+        val cifras = medir(p, "0")
+        val aire = pPeriodo.textSize * 0.35f
+        val ancho = pasos.sum() + if (periodo == null) 0f else aire + pPeriodo.measureText(periodo)
+        return Pieza(ancho, cifras.height().toFloat()) { c, x, y ->
+            val base = y - cifras.top
+            trazar(p, contorno) {
+                var dx = x
+                hora.forEachIndexed { i, ch ->
+                    val s = ch.toString()
+                    c.drawText(s, dx + (pasos[i] - p.measureText(s)) / 2, base, p)
+                    dx += pasos[i]
+                }
+            }
+            if (periodo != null) trazar(pPeriodo, contorno) { c.drawText(periodo, x + pasos.sum() + aire, base, pPeriodo) }
         }
-        return dx
     }
 
-    private fun parrafo(texto: String, p: TextPaint, maximo: Float, derecha: Boolean): StaticLayout {
+    private fun parrafo(texto: String, p: TextPaint, maximo: Float, centrado: Boolean, contorno: Boolean): Pieza {
         val natural = texto.split("\n").maxOf { ceil(p.measureText(it)).toInt() + 1 }
-        return StaticLayout.Builder.obtain(texto, 0, texto.length, p, min(natural, maximo.toInt().coerceAtLeast(1)))
-            .setAlignment(if (derecha) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
+        val capa = StaticLayout.Builder
+            .obtain(texto, 0, texto.length, p, min(natural, maximo.toInt().coerceAtLeast(1)))
+            .setAlignment(if (centrado) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
             .setIncludePad(false).build()
-    }
-
-    private fun StaticLayout.anchoReal() = (0 until lineCount).maxOf { getLineWidth(it) }
-
-    private fun bloque(c: Canvas, w: Float, h: Float, margen: Float, unidad: Float, m: Marca) {
-        if (m.hora == null && m.fecha == null && m.detalles.isEmpty()) return
-        val interior = w * 0.86f - unidad * 1.8f
-
-        fun anchoTitulo(u: Float): Float {
-            val deHora = m.hora?.let {
-                val periodo = m.periodo?.let { t -> u * 0.4f + pincel(m.estilo.titulo, u * 1.1f, 0).measureText(t) } ?: 0f
-                hora(null, it, 0f, 0f, pincel(m.estilo.titulo, u * 2.4f, 0)) + periodo
-            } ?: 0f
-            val deFecha = m.fecha?.let { pincel(m.estilo.titulo, u * 1.1f, 0).measureText(it) } ?: 0f
-            return max(deHora, deFecha)
-        }
-
-        // Si la hora no cabe con el tamaño elegido, se encoge todo el bloque.
-        val u = unidad * min(1f, interior / anchoTitulo(unidad).coerceAtLeast(1f))
-        val pHora = pincel(m.estilo.titulo, u * 2.4f, Color.WHITE)
-        val pFecha = pincel(m.estilo.titulo, u * 1.1f, m.color)
-        val pTexto = pincel(m.estilo.texto, u * 1.05f, Color.WHITE)
-        val detalle = if (m.detalles.isEmpty()) null else parrafo(m.detalles.joinToString("\n"), pTexto, interior, false)
-
-        val separa = u * 0.5f
-        val partes = listOfNotNull(
-            m.hora?.let { alto(pHora) }, m.fecha?.let { alto(pFecha) }, detalle?.height?.toFloat()
-        )
-        val relleno = u * 0.7f
-        val barra = u * 0.3f
-        val ancho = max(anchoTitulo(u), detalle?.anchoReal() ?: 0f) + barra + relleno * 2
-        val altura = partes.sum() + separa * (partes.size - 1) + relleno * 2
-        val x = margen
-        var y = h - margen - altura
-
-        c.drawRoundRect(x, y, x + ancho, y + altura, u * 0.35f, u * 0.35f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(160, 10, 13, 16)
-        })
-        c.drawRoundRect(x, y, x + barra, y + altura, barra / 2, barra / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = m.color
-        })
-        val tx = x + barra + relleno
-        y += relleno
-        m.hora?.let {
-            y += alto(pHora)
-            val fin = hora(c, it, tx, y, pHora)
-            m.periodo?.let { t -> c.drawText(t, tx + fin + u * 0.4f, y, pFecha) }
-            y += separa
-        }
-        m.fecha?.let {
-            y += alto(pFecha)
-            c.drawText(it, tx, y, pFecha)
-            y += separa
-        }
-        detalle?.let {
+        fun linea(i: Int) = medir(p, texto.substring(capa.getLineStart(i), capa.getLineEnd(i)).trim().ifEmpty { "0" })
+        val ultima = capa.lineCount - 1
+        val arriba = capa.getLineBaseline(0) + linea(0).top
+        val abajo = capa.getLineBaseline(ultima) + linea(ultima).bottom
+        val ancho = (0..ultima).maxOf { capa.getLineWidth(it) }
+        val sobra = if (centrado) (capa.width - ancho) / 2 else 0f
+        return Pieza(ancho, (abajo - arriba).toFloat()) { c, x, y ->
             c.save()
-            c.translate(tx, y)
-            it.draw(c)
+            c.translate(x - sobra, y - arriba)
+            trazar(p, contorno) { capa.draw(c) }
             c.restore()
         }
     }
 
-    /** Devuelve la altura de la etiqueta dibujada. */
+    // ---- Recuadros ----
+
+    private fun bloque(c: Canvas, w: Float, h: Float, margen: Float, unidad: Float, m: Marca) {
+        if (m.hora == null && m.fecha == null && m.detalles.isEmpty()) return
+        val tono = when (m.fondo) {
+            Fondo.COLOR, Fondo.BLANCO -> Tono(tinta, tinta)
+            Fondo.NINGUNO -> Tono(Color.WHITE, m.color, contorno = true)
+            else -> Tono(Color.WHITE, m.color)
+        }
+        fun titulos(u: Float): List<Pieza> {
+            val t = u * m.estilo.ajuste
+            val chica = pincel(m.estilo.titulo, t * 1.1f, tono.realce)
+            return listOfNotNull(
+                m.hora?.let { reloj(it, m.periodo, pincel(m.estilo.titulo, t * 2.4f, tono.texto), chica, tono.contorno) },
+                m.fecha?.let { renglon(it, chica, tono.contorno) },
+            )
+        }
+
+        // Si la hora no cabe con el tamaño elegido, se encoge todo el bloque.
+        val interior = w * 0.86f - unidad * 1.8f
+        val u = unidad * min(1f, interior / (titulos(unidad).maxOfOrNull { it.ancho } ?: 1f).coerceAtLeast(1f))
+        val piezas = titulos(u) + listOfNotNull(
+            m.detalles.takeIf { it.isNotEmpty() }?.let {
+                parrafo(it.joinToString("\n"), pincel(m.estilo.texto, u * 1.05f, tono.texto), interior, m.centrado, tono.contorno)
+            }
+        )
+
+        val relleno = if (m.fondo == Fondo.NINGUNO) u * 0.15f else u * 0.75f
+        val separa = u * 0.55f
+        val conBarra = m.fondo in listOf(Fondo.CLASICO, Fondo.NEGRO, Fondo.BLANCO, Fondo.DIFUMINADO)
+        val arriba = when {
+            m.fondo == Fondo.SEGURIDAD -> u * 0.65f
+            conBarra && m.centrado -> u * 0.28f
+            else -> 0f
+        }
+        val izquierda = if (conBarra && !m.centrado) u * 0.3f else 0f
+        val anchoTexto = piezas.maxOf { it.ancho }
+        val alto = piezas.sumOf { it.alto.toDouble() }.toFloat() + separa * (piezas.size - 1) + relleno * 2 + arriba
+        val caja = RectF(margen, h - margen - alto, margen + anchoTexto + relleno * 2 + izquierda, h - margen)
+
+        recuadro(c, caja, u, m, esEtiqueta = false)
+        recortar(c, caja, u) {
+            val barra = Paint().apply { color = if (m.fondo == Fondo.BLANCO && m.color == Color.WHITE) tinta else m.color }
+            when {
+                m.fondo == Fondo.SEGURIDAD -> franjas(c, RectF(caja.left, caja.top, caja.right, caja.top + arriba), m.color)
+                arriba > 0 -> c.drawRect(caja.left, caja.top, caja.right, caja.top + arriba, barra)
+                izquierda > 0 -> c.drawRect(caja.left, caja.top, caja.left + izquierda, caja.bottom, barra)
+            }
+        }
+        apilar(c, piezas, caja.left + izquierda + relleno, caja.top + arriba + relleno, anchoTexto, separa, m.centrado)
+    }
+
+    /** Recuadro del lugar: el nombre y el valor van siempre centrados. Devuelve su altura. */
     private fun etiqueta(
         c: Canvas, w: Float, y: Float, margen: Float, u: Float, nombre: String, valor: String, m: Marca,
     ): Float {
+        val tono = when (m.fondo) {
+            Fondo.NEGRO, Fondo.BORDE -> Tono(Color.WHITE, m.color)
+            Fondo.NINGUNO -> Tono(Color.WHITE, m.color, contorno = true)
+            else -> Tono(tinta, tinta)
+        }
         val maximo = w * 0.5f
-        val titulo = parrafo(nombre.uppercase(), pincel(m.estilo.texto, u * 0.85f, tinta), maximo, true)
-        val dato = parrafo(valor, pincel(m.estilo.titulo, u * 1.7f, tinta), maximo, true)
-        val relleno = u * 0.55f
-        val ancho = max(titulo.anchoReal(), dato.anchoReal()) + relleno * 2
-        val altura = titulo.height + dato.height + relleno * 1.4f
-        val derecha = w - margen
-        c.drawRoundRect(derecha - ancho, y, derecha, y + altura, u * 0.35f, u * 0.35f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = m.color
-        })
+        val piezas = listOf(
+            parrafo(nombre.uppercase(), pincel(m.estilo.texto, u * 0.9f, tono.texto), maximo, true, tono.contorno),
+            parrafo(valor, pincel(m.estilo.titulo, u * 1.7f * m.estilo.ajuste, tono.realce), maximo, true, tono.contorno),
+        )
+        val relleno = if (m.fondo == Fondo.NINGUNO) u * 0.15f else u * 0.65f
+        val separa = u * 0.5f
+        val franja = if (m.fondo == Fondo.SEGURIDAD) u * 0.5f else 0f
+        val anchoTexto = max(piezas.maxOf { it.ancho }, u * 2.6f)
+        val alto = piezas[0].alto + piezas[1].alto + separa + relleno * 2 + franja
+        val caja = RectF(w - margen - anchoTexto - relleno * 2, y, w - margen, y + alto)
+        recuadro(c, caja, u, m, esEtiqueta = true)
+        if (franja > 0) {
+            recortar(c, caja, u) {
+                franjas(c, RectF(caja.left, caja.bottom - franja, caja.right, caja.bottom), Color.WHITE.takeIf { m.color != it } ?: m.color)
+            }
+        }
+        apilar(c, piezas, caja.left + relleno, y + relleno, anchoTexto, separa, centrado = true)
+        return alto
+    }
+
+    private fun apilar(
+        c: Canvas, piezas: List<Pieza>, x: Float, y: Float, ancho: Float, separa: Float, centrado: Boolean,
+    ) {
+        var dy = y
+        piezas.forEach {
+            it.pintar(c, if (centrado) x + (ancho - it.ancho) / 2 else x, dy)
+            dy += it.alto + separa
+        }
+    }
+
+    private fun recuadro(c: Canvas, caja: RectF, u: Float, m: Marca, esEtiqueta: Boolean) {
+        val radio = u * 0.4f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        when (m.fondo) {
+            Fondo.NINGUNO -> return
+            Fondo.NEGRO -> p.color = tinta
+            Fondo.BLANCO -> p.color = Color.rgb(250, 250, 248)
+            Fondo.COLOR -> p.color = m.color
+            Fondo.BORDE -> p.color = Color.argb(110, 8, 10, 12)
+            Fondo.CLASICO, Fondo.SEGURIDAD, Fondo.DIFUMINADO ->
+                p.color = if (esEtiqueta) m.color else Color.argb(if (m.fondo == Fondo.SEGURIDAD) 200 else 160, 10, 13, 16)
+        }
+        if (m.fondo == Fondo.DIFUMINADO && !esEtiqueta) {
+            val oscuro = Color.argb(205, 8, 10, 12)
+            val claro = Color.argb(0, 8, 10, 12)
+            // Se desvanece hacia los lados si va centrado, o solo hacia la derecha.
+            p.shader = if (m.centrado) {
+                LinearGradient(caja.left, 0f, caja.right, 0f, intArrayOf(claro, oscuro, oscuro, claro), floatArrayOf(0f, 0.25f, 0.75f, 1f), Shader.TileMode.CLAMP)
+            } else {
+                LinearGradient(caja.left, 0f, caja.right, 0f, intArrayOf(oscuro, oscuro, claro), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            }
+        }
+        c.drawRoundRect(caja, radio, radio, p)
+        if (m.fondo == Fondo.BORDE) {
+            val grosor = u * 0.18f
+            val dentro = RectF(caja).apply { inset(grosor / 2, grosor / 2) }
+            c.drawRoundRect(dentro, radio, radio, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = grosor
+                color = m.color
+            })
+        }
+    }
+
+    private fun recortar(c: Canvas, caja: RectF, u: Float, dibujo: () -> Unit) {
         c.save()
-        c.translate(derecha - relleno - titulo.width, y + relleno * 0.7f)
-        titulo.draw(c)
-        c.translate((titulo.width - dato.width).toFloat(), titulo.height.toFloat())
-        dato.draw(c)
+        c.clipPath(Path().apply { addRoundRect(caja, u * 0.4f, u * 0.4f, Path.Direction.CW) })
+        dibujo()
         c.restore()
-        return altura
+    }
+
+    /** Franjas diagonales de señal de seguridad. */
+    private fun franjas(c: Canvas, zona: RectF, color: Int) {
+        c.save()
+        c.clipRect(zona)
+        c.drawRect(zona, Paint().apply { this.color = color })
+        val oscuro = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = tinta }
+        val paso = zona.height()
+        var x = zona.left - paso
+        while (x < zona.right + paso) {
+            c.drawPath(Path().apply {
+                moveTo(x, zona.bottom)
+                lineTo(x + paso, zona.top)
+                lineTo(x + paso * 2, zona.top)
+                lineTo(x + paso, zona.bottom)
+                close()
+            }, oscuro)
+            x += paso * 2
+        }
+        c.restore()
     }
 }
