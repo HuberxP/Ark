@@ -276,7 +276,8 @@ object Sello {
 
         val relleno = if (m.fondo == Fondo.NINGUNO) u * 0.15f else u * 0.75f
         val separa = u * 0.55f
-        val conBarra = m.fondo in listOf(Fondo.CLASICO, Fondo.NEGRO, Fondo.BLANCO, Fondo.DIFUMINADO)
+        val conBarra = m.fondo in listOf(Fondo.CLASICO, Fondo.NEGRO, Fondo.BLANCO) ||
+            m.fondo == Fondo.DIFUMINADO && !m.centrado
         val arriba = when {
             m.fondo == Fondo.SEGURIDAD -> u * 0.65f
             conBarra && m.centrado -> u * 0.28f
