@@ -42,3 +42,40 @@ jobs:
           git init -q -b resultados-prueba && git add -A
           git -c user.name=prueba -c user.email=prueba@users.noreply.github.com commit -qm "Resultados ${{ github.sha }}" --allow-empty
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultados-prueba
+  escaner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Compilar
+        run: |
+          set -o pipefail
+          gradle assembleDebug 2>&1 | tee compilar.log || { echo "::error::$(grep -E '^e: |error:|What went wrong|> ' compilar.log | sed "s#file://$PWD/##" | head -60 | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene -camera-front emulated
+          script: bash .github/pruebas/escaner.sh
+      - name: Guardar resultados en la rama resultados-escaner
+        if: always()
+        run: |
+          mkdir -p salida && cd salida
+          git init -q -b resultados-escaner && git add -A
+          git -c user.name=prueba -c user.email=prueba@users.noreply.github.com commit -qm "Resultados ${{ github.sha }}" --allow-empty
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultados-escaner

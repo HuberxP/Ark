@@ -168,7 +168,7 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
             .addOnSuccessListener { recibirEscaneo.launch(IntentSenderRequest.Builder(it).build()) }
             .addOnFailureListener {
                 Log.e("Ark", "El escáner no abrió", it)
-                avisar("El escáner no abrió. La primera vez necesita internet para descargarse; intenta en un minuto.")
+                avisar("El escáner no abrió. Revisa que tengas internet y actualiza los Servicios de Google Play.")
             }
         Unit
     }
