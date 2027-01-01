@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,7 +62,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val barras = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(barras, barras) // Hora y batería en blanco sobre el fondo negro.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         revisar()
         if (savedInstanceState == null && permisos.any { !tiene(it) }) pedir.launch(permisos)

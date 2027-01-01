@@ -107,14 +107,17 @@ object Sello {
             .setAlignment(if (derecha) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(0f, 1.08f)
             .build()
-        val pw = texLayout.width + 2 * relleno
+        // El fondo se ajusta al renglón más largo, aunque el texto haya ocupado varios.
+        val anchoTexto = (0 until texLayout.lineCount).maxOf { texLayout.getLineWidth(it) }
+        val pw = anchoTexto + 2 * relleno
         val ph = texLayout.height + 2 * relleno
         val x = if (derecha) w - margen - pw else margen
         val y = if (derecha) margen else h - margen - ph
         val fondo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(105, 0, 0, 0) }
         c.drawRoundRect(x, y, x + pw, y + ph, relleno * 0.7f, relleno * 0.7f, fondo)
         c.save()
-        c.translate(x + relleno, y + relleno)
+        val sobra = if (derecha) texLayout.width - anchoTexto else 0f
+        c.translate(x + relleno - sobra, y + relleno)
         texLayout.draw(c)
         c.restore()
     }
