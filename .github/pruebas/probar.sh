@@ -27,18 +27,8 @@ PY
 instalar; adb logcat -G 16M
 adb shell am start -W -n $P/.MainActivity; sleep 12
 tocar "Cambiar entre cámara trasera y frontal"; sleep 6
-adb shell input tap 540 2195; sleep 5
-adb shell input tap 300 800; sleep 7
-adb shell "input tap 700 1000; input tap 540 2195"; sleep 7
-adb shell input swipe 700 1100 700 1100 1200; sleep 7; cap 3_fijo; adb shell input tap 540 2195; sleep 5
+# Toca, espera a que termine de buscar y dispara: si quedo desenfocada, Ark debe esperar antes de la foto
+for k in 1 2 3 4 5 6; do adb shell input tap $((200+k*100)) 900; sleep 1.5; adb shell log -t Ark "--- boton $k"; cap "t_$k"; adb shell input tap 540 2195; sleep 7; done
+adb shell input swipe 700 1100 700 1100 1200; sleep 3; cap 3_fijo; tocar "Enfoque fijo"; sleep 1
 adb logcat -d | grep -E " Ark +:" > salida/enfoque.txt
-tocar "Enfoque fijo"; sleep 1; tocar "Cambiar entre cámara trasera y frontal"; sleep 5
-tocar "+ Lugar"; sleep 2; adb shell input text "Bodega%s3"; tocar "Fijar"; sleep 2
-adb shell input tap 540 2195; sleep 4
-tocar "Configuración"; sleep 3; YL=$(alto Letrero); YF=$(alto Clásico)
-fila Seguridad $YF; fila Cómic $YL; tocar "Color cian"; tocar "Volver"; sleep 3; adb shell input tap 540 2195; sleep 4; cap 7_camara
-adb emu rotate; sleep 3; adb shell input tap 540 2195; sleep 4; cap 8_acostado; adb emu rotate; adb emu rotate; adb emu rotate; sleep 2
-tocar "Configuración"; sleep 2; fila Difuminado $YF; cap 9a_difuminado; tocar "Centrar los textos"; sleep 1; cap 9_izquierda; tocar "Volver"; sleep 2; adb shell input tap 540 2195; sleep 4
-adb shell dumpsys meminfo $P | grep -E "TOTAL|Views|Activities|Graphics|Native Heap" | head >> salida/pasos.txt
-adb logcat -d -b crash | tail -60 > salida/caidas.txt; adb logcat -d | grep -iE "watchdog|lowmemorykiller|system_server.*(died|crash)" | tail -40 >> salida/caidas.txt
 traer; exit 0

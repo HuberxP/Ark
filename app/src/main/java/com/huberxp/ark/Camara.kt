@@ -64,8 +64,8 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
-import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -321,19 +321,24 @@ class Camara(
         val propio = Enfoque(x, y, fijo, Enfoque.Estado.BUSCANDO)
         enfoque = propio
         toqueHasta = SystemClock.elapsedRealtime() + 6_000L
-        val futuro = c.cameraControl.startFocusAndMetering(accion)
-        futuro.addListener({
-            val logrado = try {
-                futuro.get().isFocusSuccessful
-            } catch (e: ExecutionException) {
-                false // Lo reemplazó otro toque o se cerró la cámara.
-            }
+        fun marcar(logrado: Boolean) {
+            if (enfoque !== propio) return // Lo reemplazó otro toque o se cerró la cámara.
             Log.i(ETIQUETA, "Enfoque ${if (fijo) "fijo" else "por toque"}: $logrado")
-            if (enfoque === propio) {
-                enfoque = propio.copy(estado = if (logrado) Enfoque.Estado.LISTO else Enfoque.Estado.FALLO)
+            enfoque = propio.copy(estado = if (logrado) Enfoque.Estado.LISTO else Enfoque.Estado.FALLO)
+        }
+        c.cameraControl.startFocusAndMetering(accion)
+        alcance.launch {
+            delay(250) // Da tiempo a que empiece a buscar y no lee el estado anterior.
+            val logrado = withTimeoutOrNull(4_000L) {
+                while (!terminoDeBuscar()) delay(40)
+                nitida()
             }
-        }, principal)
+            marcar(logrado == true)
+        }
     }
+
+    private fun terminoDeBuscar() = estadoAf == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
+        estadoAf == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED
 
     fun soltarEnfoque() {
         enfoque = null
