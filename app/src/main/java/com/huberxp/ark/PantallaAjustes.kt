@@ -153,6 +153,9 @@ fun PantallaAjustes(estado: Estado, volver: () -> Unit) {
                 Opcion("Foto HD: enfoca antes de cada toma (más lenta)", a.hd) { v -> estado.cambiar { it.copy(hd = v) } }
 
                 Titulo("Escáner")
+                Opcion("Marca de agua debajo de la hoja", a.marcaEscaneo) { v ->
+                    estado.cambiar { it.copy(marcaEscaneo = v) }
+                }
                 Opcion("Aclarar el papel y enfocar la letra", a.limpiarEscaneo) { v ->
                     estado.cambiar { it.copy(limpiarEscaneo = v) }
                 }

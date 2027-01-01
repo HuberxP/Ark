@@ -34,6 +34,7 @@ data class Ajustes(
     val limpiarEscaneo: Boolean = true,
     val pdf: Boolean = true,
     val hd: Boolean = false,
+    val marcaEscaneo: Boolean = false,
     val campos: List<Campo> = listOf(Campo("Lugar")),
 ) {
     val usaUbicacion get() = direccion || coordenadas
@@ -60,7 +61,7 @@ class Almacen(contexto: Context) {
         }
         val json = JSONObject().put("version", 2)
             .put("estilo", a.estilo.name).put("color", a.color).put("fondo", a.fondo.name).put("centrado", a.centrado).put("flash", a.flash.name)
-            .put("sugerencias", a.sugerencias).put("limpiarEscaneo", a.limpiarEscaneo).put("pdf", a.pdf).put("hd", a.hd)
+            .put("sugerencias", a.sugerencias).put("limpiarEscaneo", a.limpiarEscaneo).put("pdf", a.pdf).put("hd", a.hd).put("marcaEscaneo", a.marcaEscaneo)
             .put("hora", a.hora).put("formato24", a.formato24).put("fecha", a.fecha)
             .put("direccion", a.direccion).put("coordenadas", a.coordenadas)
             .put("persona", a.persona).put("nombrePersona", a.nombrePersona)
@@ -95,6 +96,7 @@ class Almacen(contexto: Context) {
                 limpiarEscaneo = j.optBoolean("limpiarEscaneo", base.limpiarEscaneo),
                 pdf = j.optBoolean("pdf", base.pdf),
                 hd = j.optBoolean("hd", base.hd),
+                marcaEscaneo = j.optBoolean("marcaEscaneo", base.marcaEscaneo),
                 campos = List(campos.length()) { i ->
                     val c = campos.getJSONObject(i)
                     val o = c.getJSONArray("opciones")

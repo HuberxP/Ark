@@ -7,7 +7,7 @@ Cámara para Android que pone marca de agua en fotos y videos.
 - Trece letras, ocho fondos y diez colores para la marca, con texto centrado o a la izquierda.
 - Flash apagado, automático o al máximo.
 - Espera a que la imagen esté nítida antes de disparar. Un toque enfoca; dejar el dedo puesto fija el enfoque. Modo Foto HD en Configuración.
-- Escáner de documentos: encuentra los bordes, toma la foto solo, limpia el papel y guarda imagen y PDF. Usa Google Play Services y necesita internet la primera vez.
+- Escáner de documentos: encuentra los bordes, toma la foto solo, limpia el papel y guarda imagen y PDF. La marca de agua es opcional y va debajo de la hoja. Usa Google Play Services y necesita internet la primera vez.
 - Fotos y escaneos en `Pictures/Ark`, videos en `Movies/Ark` y PDF en `Documents/Ark`.
 
 Requiere Android 10 o superior.

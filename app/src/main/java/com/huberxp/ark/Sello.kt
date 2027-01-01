@@ -140,9 +140,32 @@ object Sello {
     fun dibujar(c: Canvas, w: Float, h: Float, m: Marca, lado: Float = min(w, h)) {
         val unidad = lado * 0.034f * m.escala
         val margen = lado * 0.025f
-        bloque(c, w, h, margen, unidad, m)
+        bloque(c, w, h, margen, unidad, m, ocupa = 0.86f)
+        etiquetas(c, w, margen, unidad, m, ocupa = 0.5f)
+    }
+
+    /** Alto de la franja que necesita [dibujarPie] en una hoja de ancho [w]. */
+    fun altoPie(w: Float, m: Marca): Float = pie(null, w, 0f, m)
+
+    /** Marca para documentos: ocupa su propia franja de [w] x [h], sin tapar el texto de la hoja. */
+    fun dibujarPie(c: Canvas, w: Float, h: Float, m: Marca) {
+        pie(c, w, h, m)
+    }
+
+    private fun pie(c: Canvas?, w: Float, h: Float, m: Marca): Float {
+        val unidad = w * 0.022f * m.escala
+        val margen = w * 0.02f
+        val izquierda = bloque(c, w, h, margen, unidad, m, ocupa = 0.6f)
+        val derecha = etiquetas(c, w, margen, unidad, m, ocupa = 0.3f)
+        val alto = max(izquierda, derecha)
+        return if (alto == 0f) 0f else alto + margen * 2
+    }
+
+    /** Dibuja los lugares uno debajo de otro y devuelve cuánto ocupan. */
+    private fun etiquetas(c: Canvas?, w: Float, margen: Float, u: Float, m: Marca, ocupa: Float): Float {
         var y = margen
-        m.lugares.forEach { (nombre, valor) -> y += etiqueta(c, w, y, margen, unidad, nombre, valor, m) + unidad * 0.35f }
+        m.lugares.forEach { (nombre, valor) -> y += etiqueta(c, w, y, margen, u, nombre, valor, m, ocupa) + u * 0.35f }
+        return if (m.lugares.isEmpty()) 0f else y - margen - u * 0.35f
     }
 
     // ---- Textos ----
@@ -225,8 +248,9 @@ object Sello {
 
     // ---- Recuadros ----
 
-    private fun bloque(c: Canvas, w: Float, h: Float, margen: Float, unidad: Float, m: Marca) {
-        if (m.hora == null && m.fecha == null && m.detalles.isEmpty()) return
+    /** Devuelve su altura; sin lienzo solo la calcula. [ocupa] es la parte del ancho que puede usar. */
+    private fun bloque(c: Canvas?, w: Float, h: Float, margen: Float, unidad: Float, m: Marca, ocupa: Float): Float {
+        if (m.hora == null && m.fecha == null && m.detalles.isEmpty()) return 0f
         val tono = when (m.fondo) {
             Fondo.COLOR, Fondo.BLANCO -> Tono(tinta, tinta)
             Fondo.NINGUNO -> Tono(Color.WHITE, m.color, contorno = true)
@@ -242,7 +266,7 @@ object Sello {
         }
 
         // Si la hora no cabe con el tamaño elegido, se encoge todo el bloque.
-        val interior = w * 0.86f - unidad * 1.8f
+        val interior = w * ocupa - unidad * 1.8f
         val u = unidad * min(1f, interior / (titulos(unidad).maxOfOrNull { it.ancho } ?: 1f).coerceAtLeast(1f))
         val piezas = titulos(u) + listOfNotNull(
             m.detalles.takeIf { it.isNotEmpty() }?.let {
@@ -261,6 +285,7 @@ object Sello {
         val izquierda = if (conBarra && !m.centrado) u * 0.3f else 0f
         val anchoTexto = piezas.maxOf { it.ancho }
         val alto = piezas.sumOf { it.alto.toDouble() }.toFloat() + separa * (piezas.size - 1) + relleno * 2 + arriba
+        if (c == null) return alto
         val caja = RectF(margen, h - margen - alto, margen + anchoTexto + relleno * 2 + izquierda, h - margen)
 
         recuadro(c, caja, u, m, esEtiqueta = false)
@@ -273,18 +298,19 @@ object Sello {
             }
         }
         apilar(c, piezas, caja.left + izquierda + relleno, caja.top + arriba + relleno, anchoTexto, separa, m.centrado)
+        return alto
     }
 
     /** Recuadro del lugar: el nombre y el valor van siempre centrados. Devuelve su altura. */
     private fun etiqueta(
-        c: Canvas, w: Float, y: Float, margen: Float, u: Float, nombre: String, valor: String, m: Marca,
+        c: Canvas?, w: Float, y: Float, margen: Float, u: Float, nombre: String, valor: String, m: Marca, ocupa: Float,
     ): Float {
         val tono = when (m.fondo) {
             Fondo.NEGRO, Fondo.BORDE -> Tono(Color.WHITE, m.color)
             Fondo.NINGUNO -> Tono(Color.WHITE, m.color, contorno = true)
             else -> Tono(tinta, tinta)
         }
-        val maximo = w * 0.5f
+        val maximo = w * ocupa
         val piezas = listOf(
             parrafo(nombre.uppercase(), pincel(m.estilo.texto, u * 0.9f, tono.texto), maximo, true, tono.contorno),
             parrafo(valor, pincel(m.estilo.titulo, u * 1.7f * m.estilo.ajuste, tono.realce), maximo, true, tono.contorno),
@@ -294,6 +320,7 @@ object Sello {
         val franja = if (m.fondo == Fondo.SEGURIDAD) u * 0.5f else 0f
         val anchoTexto = max(piezas.maxOf { it.ancho }, u * 2.6f)
         val alto = piezas[0].alto + piezas[1].alto + separa + relleno * 2 + franja
+        if (c == null) return alto
         val caja = RectF(w - margen - anchoTexto - relleno * 2, y, w - margen, y + alto)
         recuadro(c, caja, u, m, esEtiqueta = true)
         if (franja > 0) {
