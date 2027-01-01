@@ -141,6 +141,9 @@ fun PantallaAjustes(estado: Estado, volver: () -> Unit) {
 
                 Opcion("Sugerir los que ya usé", a.sugerencias) { v -> estado.cambiar { it.copy(sugerencias = v) } }
 
+                Titulo("Cámara")
+                Opcion("Foto HD: enfoca antes de cada toma (más lenta)", a.hd) { v -> estado.cambiar { it.copy(hd = v) } }
+
                 Titulo("Escáner")
                 Opcion("Aclarar el papel y enfocar la letra", a.limpiarEscaneo) { v ->
                     estado.cambiar { it.copy(limpiarEscaneo = v) }

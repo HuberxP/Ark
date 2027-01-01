@@ -23,6 +23,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -71,8 +72,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -102,7 +105,6 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
     var grados by remember { mutableIntStateOf(0) }
     var giro by remember { mutableFloatStateOf(0f) }
     val giroSuave by animateFloatAsState(giro, label = "giro")
-    var destello by remember { mutableIntStateOf(0) }
     val velo = remember { Animatable(0f) }
     var marca by remember { mutableStateOf(estado.marca()) }
 
@@ -139,10 +141,17 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
             camara.cerrar()
         }
     }
-    LaunchedEffect(modoVideo, frontal) { camara.conectar(modoVideo, frontal) }
+    LaunchedEffect(modoVideo, frontal, estado.ajustes.hd) { camara.conectar(modoVideo, frontal, estado.ajustes.hd) }
     LaunchedEffect(estado.ajustes.flash) { camara.flash = estado.ajustes.flash }
-    LaunchedEffect(destello) {
-        if (destello > 0) {
+    LaunchedEffect(camara.enfoque) {
+        val e = camara.enfoque ?: return@LaunchedEffect
+        if (!e.fijo && e.estado != Enfoque.Estado.BUSCANDO) {
+            delay(900)
+            camara.ocultarEnfoque()
+        }
+    }
+    LaunchedEffect(camara.disparos) {
+        if (camara.disparos > 0) {
             velo.snapTo(0.85f)
             velo.animateTo(0f, tween(180))
         }
@@ -202,6 +211,14 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (camara.enfoque?.fijo == true) {
+                FilterChip(
+                    selected = true,
+                    onClick = camara::soltarEnfoque,
+                    label = { Text("Enfoque fijo") },
+                    trailingIcon = { Icon(Icons.Filled.Close, "Soltar el enfoque", Modifier.size(24.dp)) },
+                )
+            }
             estado.ajustes.campos.forEach { c ->
                 val puesto = c.valor.isNotBlank()
                 FilterChip(
@@ -223,6 +240,16 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.aspectRatio(if (modoVideo) 9f / 16f else 3f / 4f)
+                    // Un toque enfoca ese punto; dejar el dedo puesto fija el enfoque.
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { camara.enfocar(it.x, it.y, fijo = false) },
+                            onLongPress = {
+                                vista.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                camara.enfocar(it.x, it.y, fijo = true)
+                            },
+                        )
+                    }
                     .pointerInput(Unit) { detectTransformGestures { _, _, zoom, _ -> camara.acercar(zoom) } }
             ) {
                 AndroidView({ vista }, Modifier.fillMaxSize())
@@ -231,6 +258,16 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
                         Sello.dibujarGirado(
                             it.nativeCanvas, size.width, size.height, (360 - grados) % 360, false, marca
                         )
+                    }
+                    camara.enfoque?.let { e ->
+                        val color = when (e.estado) {
+                            Enfoque.Estado.BUSCANDO -> Color.White
+                            Enfoque.Estado.LISTO -> Color(0xFFFFC21A)
+                            Enfoque.Estado.FALLO -> Color(0xFFFF5A4F)
+                        }
+                        val centro = Offset(e.x, e.y)
+                        drawCircle(color, 34.dp.toPx(), centro, style = Stroke(2.5.dp.toPx()))
+                        if (e.fijo) drawCircle(color, 4.dp.toPx(), centro)
                     }
                     drawRect(Color.Black, alpha = velo.value) // Parpadeo que confirma la foto.
                 }
@@ -264,7 +301,6 @@ fun PantallaCamara(actividad: ComponentActivity, estado: Estado, abrirAjustes: (
                 if (modoVideo) {
                     camara.alternarVideo()
                 } else {
-                    destello++
                     camara.tomarFoto()
                 }
             }
@@ -308,6 +344,7 @@ private fun Disparador(modoVideo: Boolean, camara: Camara, alTocar: () -> Unit) 
             else -> Color.Gray
         }
         Box(Modifier.size(if (camara.grabando) 30.dp else 58.dp).clip(forma).background(color))
+        if (camara.esperandoEnfoque) CircularProgressIndicator(Modifier.size(76.dp), strokeWidth = 5.dp)
     }
 }
 
