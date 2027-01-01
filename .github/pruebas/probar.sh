@@ -25,11 +25,13 @@ adb emu geo fix -75.599032 6.184512
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity; sleep 15; adb emu geo fix -75.599032 6.184512; sleep 5; cap 1_inicio
 tocar "+ Lugar"; sleep 3; adb shell input text "A-12"; sleep 2; cap 2_lugar; tocar "Fijar"; sleep 3
-tocar "Configuración"; sleep 3; cap 3_ajustes; tocar "Nombre"; adb shell input text "Huber"; adb shell input keyevent BACK; sleep 1
-adb shell input swipe 540 1900 540 500 300; sleep 2; cap 4_ajustes_medio; adb shell input swipe 540 1900 540 300 300; sleep 2; cap 5_ajustes_abajo; adb shell input keyevent BACK; sleep 2
+abrir() { adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; } # por si algo saco la app de la pantalla
+tocar "Configuración"; sleep 3; cap 3_ajustes
+adb shell input swipe 540 1900 540 900 500; sleep 2; tocar "Nombre"; sleep 2; adb shell input text "Huber"; sleep 1; adb shell input keyevent 111; sleep 2; cap 4_ajustes_medio
+adb shell input swipe 540 1700 540 300 300; sleep 1; adb shell input swipe 540 1700 540 300 300; sleep 2; cap 5_ajustes_abajo; tocar "Volver"; sleep 2; abrir
 cap 6_camara
 # Tres fotos seguidas: el boton no debe bloquearse
-for _ in 1 2 3; do adb shell input tap 540 2195; done; sleep 8; cap 7_foto
+adb shell "input tap 540 2195; input tap 540 2195; input tap 540 2195"; sleep 8; cap 7_foto
 # Acostado: la marca y los controles deben girar solos
 adb emu rotate; sleep 4; cap 8_acostado; adb shell input tap 540 2195; sleep 6
 tocar "Video"; sleep 6; tocar "Grabar video"; sleep 5; tocar "Detener video"; sleep 7
@@ -38,10 +40,10 @@ tocar "Grabar video"; sleep 5; cap 9_grabando; tocar "Detener video"; sleep 7
 tocar "Cambiar entre cámara trasera y frontal"; sleep 6; tocar "Foto"; sleep 6; adb shell input tap 540 2195; sleep 5; cap 10_frontal
 # Cada estilo, con una foto
 tocar "Cambiar entre cámara trasera y frontal"; sleep 5
-for e in Estampa Marcador Futuro Retro; do tocar "Configuración"; sleep 2; tocar "$e" || { adb shell input swipe 900 1100 200 1100 300; sleep 1; tocar "$e"; }; sleep 1; adb shell input keyevent BACK; sleep 3; adb shell input tap 540 2195; sleep 4; done
+for e in Estampa Marcador Futuro Retro; do tocar "Configuración"; sleep 2; tocar "$e" || { adb shell input swipe 900 1100 200 1100 300; sleep 1; tocar "$e"; }; sleep 1; tocar "Volver"; sleep 3; adb shell input tap 540 2195; sleep 4; done; abrir
 tocar "Escáner"; sleep 25; cap 11_escaner; adb shell input keyevent BACK; sleep 2
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 8; cap 12_reabierta
 adb pull /sdcard/Pictures/Ark salida/fotos; adb pull /sdcard/Movies/Ark salida/videos; adb pull /sdcard/Documents/Ark salida/pdf
 adb shell ls -laR /sdcard/Pictures/Ark /sdcard/Movies/Ark >> salida/pasos.txt 2>&1
-adb logcat -d | grep -E "AndroidRuntime|FATAL|Ark|CameraX|OverlayEffect|Recorder|VideoCapture|Scanner|MlKit|ModuleInstall|$P" | tail -900 > salida/registro.txt
+adb logcat -d | grep -E "AndroidRuntime|FATAL|Ark|CameraX|OverlayEffect|Recorder|VideoCapture|GmsDocumentScan|DocumentScanner|MlKit|ModuleInstall|$P" | tail -900 > salida/registro.txt
 exit 0
