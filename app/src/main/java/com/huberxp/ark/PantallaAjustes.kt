@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,10 +68,7 @@ fun PantallaAjustes(estado: Estado, volver: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 Titulo("Estilo de la marca")
                 Muestra(a)
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                Fila("Letra") {
                     Estilo.entries.forEach { e ->
                         FilterChip(
                             selected = a.estilo == e,
@@ -79,8 +77,17 @@ fun PantallaAjustes(estado: Estado, volver: () -> Unit) {
                         )
                     }
                 }
-                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    COLORES.zip(listOf("ámbar", "lima", "cian", "naranja", "blanco")).forEach { (color, nombre) ->
+                Fila("Fondo") {
+                    Fondo.entries.forEach { f ->
+                        FilterChip(
+                            selected = a.fondo == f,
+                            onClick = { estado.cambiar { it.copy(fondo = f) } },
+                            label = { Text(f.nombre) },
+                        )
+                    }
+                }
+                Fila("Color") {
+                    COLORES.forEach { (nombre, color) ->
                         val elegido = a.color == color
                         Box(
                             Modifier.size(44.dp).clip(CircleShape)
@@ -91,6 +98,7 @@ fun PantallaAjustes(estado: Estado, volver: () -> Unit) {
                         )
                     }
                 }
+                Opcion("Centrar los textos", a.centrado) { v -> estado.cambiar { it.copy(centrado = v) } }
                 Text("Tamaño del texto")
                 Slider(a.escala, { v -> estado.cambiar { it.copy(escala = v) } }, valueRange = 0.7f..1.6f)
 
@@ -160,6 +168,18 @@ fun PantallaAjustes(estado: Estado, volver: () -> Unit) {
             }
         }
     }
+}
+
+/** Opciones que se deslizan hacia los lados, para no perder de vista el ejemplo. */
+@Composable
+private fun Fila(titulo: String, opciones: @Composable RowScope.() -> Unit) {
+    Text(titulo, Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = opciones,
+    )
 }
 
 /** Marca de ejemplo con la configuración actual. */

@@ -26,7 +26,9 @@ data class Ajustes(
     val modelo: Boolean = false,
     val escala: Float = 1f,
     val estilo: Estilo = Estilo.LETRERO,
-    val color: Int = COLORES.first(),
+    val fondo: Fondo = Fondo.CLASICO,
+    val centrado: Boolean = true,
+    val color: Int = COLORES.first().second,
     val flash: Flash = Flash.NO,
     val sugerencias: Boolean = true,
     val limpiarEscaneo: Boolean = true,
@@ -37,8 +39,11 @@ data class Ajustes(
     val usaUbicacion get() = direccion || coordenadas
 }
 
-/** Ámbar, lima, cian, naranja y blanco. */
-val COLORES = listOf(0xFFFFC21A, 0xFFB8F23A, 0xFF3DD9F5, 0xFFFF8A3D, 0xFFFFFFFF).map { it.toInt() }
+/** Todos son claros para que se lean sobre fondo oscuro y con letra negra encima. */
+val COLORES = listOf(
+    "ámbar" to 0xFFFFC21A, "lima" to 0xFFB8F23A, "cian" to 0xFF3DD9F5, "naranja" to 0xFFFF8A3D, "blanco" to 0xFFFFFFFF,
+    "rojo" to 0xFFFF5C5C, "rosado" to 0xFFFF7AC6, "verde" to 0xFF2EE59D, "azul" to 0xFF5C9DFF, "violeta" to 0xFFB794FF,
+).map { (nombre, color) -> nombre to color.toInt() }
 
 data class Lugar(val lat: Double, val lon: Double, val precision: Float, val direccion: String?)
 
@@ -54,7 +59,7 @@ class Almacen(contexto: Context) {
             )
         }
         val json = JSONObject().put("version", 2)
-            .put("estilo", a.estilo.name).put("color", a.color).put("flash", a.flash.name)
+            .put("estilo", a.estilo.name).put("color", a.color).put("fondo", a.fondo.name).put("centrado", a.centrado).put("flash", a.flash.name)
             .put("sugerencias", a.sugerencias).put("limpiarEscaneo", a.limpiarEscaneo).put("pdf", a.pdf).put("hd", a.hd)
             .put("hora", a.hora).put("formato24", a.formato24).put("fecha", a.fecha)
             .put("direccion", a.direccion).put("coordenadas", a.coordenadas)
@@ -82,6 +87,8 @@ class Almacen(contexto: Context) {
                 modelo = j.optBoolean("modelo", base.modelo),
                 escala = j.optDouble("escala", 1.0).toFloat(),
                 estilo = Estilo.entries.find { it.name == j.optString("estilo") } ?: base.estilo,
+                fondo = Fondo.entries.find { it.name == j.optString("fondo") } ?: base.fondo,
+                centrado = j.optBoolean("centrado", base.centrado),
                 color = j.optInt("color", base.color),
                 flash = Flash.entries.find { it.name == j.optString("flash") } ?: base.flash,
                 sugerencias = j.optBoolean("sugerencias", base.sugerencias),
